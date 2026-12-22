@@ -1,0 +1,42 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: chat-streamer-backend
+    restart: unless-stopped
+    ports:
+      - "${PORT:-4000}:${PORT:-4000}"
+    env_file:
+      - .env
+    environment:
+      # Keeps SQLite inside the persistent named volume below.
+      # Remove/change this line if you switch DATABASE_URL to Turso (libsql://...).
+      DATABASE_URL: file:/app/data/dev.db
+    volumes:
+      - db-data:/app/data
+
+  # Optional reverse proxy for automatic HTTPS on Oracle VM.
+  # Local:  docker compose up -d --build                 (starts only backend)
+  # Oracle: docker compose --profile prod up -d --build  (starts backend + caddy)
+  caddy:
+    image: caddy:2-alpine
+    container_name: chat-streamer-caddy
+    profiles: ["prod"]
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  db-data:
+  caddy-data:
+  caddy-config:

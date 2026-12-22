@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import { randomUUID } from "crypto";
-import { getMessagesByChatId, insertMessage } from "../config/db";
+import { chatBelongsToUser, getMessagesByChatId, insertMessage } from "../config/db";
 
 // GET /api/messages?chatId=... - Fetch messages for a specific chat
 export async function listMessages(req: Request, res: Response): Promise<void> {
@@ -9,6 +9,12 @@ export async function listMessages(req: Request, res: Response): Promise<void> {
 
     if (!chatId) {
       res.status(400).json({ error: "chatId query parameter is required" });
+      return;
+    }
+
+    const owned = await chatBelongsToUser(chatId, req.user!.id);
+    if (!owned) {
+      res.status(404).json({ error: "Chat not found" });
       return;
     }
 
@@ -28,6 +34,12 @@ export async function createMessage(req: Request, res: Response): Promise<void> 
 
     if (!chatId || !sender || !text) {
       res.status(400).json({ error: "chatId, sender, and text are required" });
+      return;
+    }
+
+    const owned = await chatBelongsToUser(String(chatId), req.user!.id);
+    if (!owned) {
+      res.status(404).json({ error: "Chat not found" });
       return;
     }
 

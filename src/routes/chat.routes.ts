@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { sendChatMessage } from "../controllers/chat.controller";
+import { requireAuth, verifyOptionalChatOwnership } from "../middlewares/auth";
 import {
   validateChatMessage,
   keywordFilterMiddleware,
@@ -7,4 +8,11 @@ import {
 
 export const chatRouter = Router();
 
-chatRouter.post("/", validateChatMessage, keywordFilterMiddleware, sendChatMessage);
+chatRouter.post(
+  "/",
+  requireAuth,
+  validateChatMessage,
+  verifyOptionalChatOwnership,
+  keywordFilterMiddleware,
+  sendChatMessage
+);

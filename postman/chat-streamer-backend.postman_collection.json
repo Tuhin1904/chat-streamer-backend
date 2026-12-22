@@ -1,0 +1,549 @@
+{
+  "info": {
+    "name": "Chat Streamer Backend API",
+    "_postman_id": "8f2b9d4c-3a1e-4b7f-9c2a-7e6d5f4a3b2c",
+    "description": "# Chat Streamer Backend API\n\nStandalone Express + TypeScript backend handling user authentication (session tokens), SQLite/libSQL persistence, keyword filtering, and Google Gemini chat requests.\n\n## Quick Start\n1. Start the server: `npm run dev` (default `http://localhost:4000`).\n2. Run **Auth -> Sign Up** (or **Sign In**). The test script automatically stores the returned bearer token in the `{{token}}` collection variable.\n3. Run **Chats -> Create Chat**. The test script automatically stores the new chat ID in `{{chatId}}`.\n4. All protected endpoints automatically inherit `Authorization: Bearer {{token}}` from the collection auth settings.\n\n## Authentication\n- Public endpoints: `GET /health`, `POST /api/auth/signup`, `POST /api/auth/signin`.\n- Protected endpoints: `GET /api/auth/me`, `POST /api/auth/signout`, `POST /api/chat`, `/api/chats/*`, `/api/messages/*`.\n- Tokens are opaque 32-byte hex bearer tokens stored SHA-256 hashed in the `sessions` table (7-day TTL).\n- Missing or invalid tokens return `401 Unauthorized`.\n- Accessing another user's `chatId` returns `404 Not Found`.\n\n## Collection Variables\n| Variable | Default | Description |\n| --- | --- | --- |\n| `baseUrl` | `http://localhost:4000` | Backend server base URL |\n| `token` | *(auto-filled)* | Bearer token from Sign Up / Sign In |\n| `chatId` | *(auto-filled)* | Active chat ID from Create Chat |\n| `userName` | `Alice` | Default signup name |\n| `userEmail` | `alice@example.com` | Default auth email |\n| `userPassword` | `password123` | Default auth password |\n\n## Updating This Collection\n- Add new endpoints inside the appropriate folder so they inherit the collection Bearer auth.\n- Mark any new public endpoint's Authorization tab as **No Auth**.\n- Export/save back to `postman/chat-streamer-backend.postman_collection.json` to keep docs versioned in Git.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:4000",
+      "type": "string"
+    },
+    {
+      "key": "token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "chatId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "userName",
+      "value": "Alice",
+      "type": "string"
+    },
+    {
+      "key": "userEmail",
+      "value": "alice@example.com",
+      "type": "string"
+    },
+    {
+      "key": "userPassword",
+      "value": "password123",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "description": "Service health check endpoint.",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Verifies the Express backend server is running.\n\n**Auth:** None\n\n**Response (`200 OK`):**\n```json\n{\n  \"status\": \"ok\"\n}\n```"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "description": "User registration, sign in, current user lookup, and sign out. Sign Up and Sign In automatically save `token` to collection variables.",
+      "item": [
+        {
+          "name": "Sign Up",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const data = pm.response.json();",
+                  "  if (data.token) {",
+                  "    pm.collectionVariables.set('token', data.token);",
+                  "    console.log('Saved token to collection variable.');",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{userName}}\",\n  \"email\": \"{{userEmail}}\",\n  \"password\": \"{{userPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/signup",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "signup"
+              ]
+            },
+            "description": "Registers a new user account, creates a 7-day session, and returns the user and bearer token.\n\n**Auth:** None\n\n**Validation:**\n- `name`: required non-empty string\n- `email`: required valid email (normalized to lowercase & trimmed)\n- `password`: required, minimum 6 characters\n\n**Responses:**\n- `201 Created`: `{ user: { id, name, email, createdAt }, token }`\n- `400 Bad Request`: Missing or invalid field\n- `409 Conflict`: Email already registered\n\n*Auto-saves `token` to collection variable `{{token}}`.*"
+          },
+          "response": []
+        },
+        {
+          "name": "Sign In",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const data = pm.response.json();",
+                  "  if (data.token) {",
+                  "    pm.collectionVariables.set('token', data.token);",
+                  "    console.log('Saved token to collection variable.');",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userEmail}}\",\n  \"password\": \"{{userPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/signin",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "signin"
+              ]
+            },
+            "description": "Authenticates an existing user with email and password, creates a new 7-day session, and returns a bearer token.\n\n**Auth:** None\n\n**Responses:**\n- `200 OK`: `{ user: { id, name, email, createdAt }, token }`\n- `400 Bad Request`: Email or password missing\n- `401 Unauthorized`: Invalid email or password\n\n*Auto-saves `token` to collection variable `{{token}}`.*"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Current User (Me)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "me"
+              ]
+            },
+            "description": "Returns the currently authenticated user profile.\n\n**Auth:** Bearer `{{token}}`\n\n**Responses:**\n- `200 OK`: `{ user: { id, name, email, createdAt } }`\n- `401 Unauthorized`: Missing, invalid, or expired token"
+          },
+          "response": []
+        },
+        {
+          "name": "Sign Out",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  pm.collectionVariables.set('token', '');",
+                  "  console.log('Cleared token from collection variable.');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/signout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "signout"
+              ]
+            },
+            "description": "Revokes the current session token by deleting it from the `sessions` table.\n\n**Auth:** Bearer `{{token}}`\n\n**Responses:**\n- `200 OK`: `{ success: true }`\n- `401 Unauthorized`: Missing, invalid, or expired token\n\n*Auto-clears `{{token}}`.*"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Chats",
+      "description": "Manage chat sessions belonging to the authenticated user. All endpoints require `Authorization: Bearer {{token}}`.",
+      "item": [
+        {
+          "name": "List Chats",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/chats",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "chats"
+              ]
+            },
+            "description": "Lists all chat sessions owned by the signed-in user, ordered by `updatedAt DESC`, including `messageCount`.\n\n**Auth:** Bearer `{{token}}`\n\n**Responses:**\n- `200 OK`: `{ chats: [{ id, userId, title, createdAt, updatedAt, messageCount }] }`\n- `401 Unauthorized`"
+          },
+          "response": []
+        },
+        {
+          "name": "Create Chat",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const data = pm.response.json();",
+                  "  if (data.chat && data.chat.id) {",
+                  "    pm.collectionVariables.set('chatId', data.chat.id);",
+                  "    console.log('Saved chatId:', data.chat.id);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"My First Chat\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/chats",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "chats"
+              ]
+            },
+            "description": "Creates a new chat session linked to the signed-in user and seeds a welcome bot message.\n\n**Auth:** Bearer `{{token}}`\n\n**Body fields (both optional):**\n- `title`: string (defaults to `\"New Chat\"`)\n- `id`: custom string ID (defaults to `chat_<uuid>`)\n\n**Responses:**\n- `201 Created`: `{ chat, initialMessage }`\n- `401 Unauthorized`\n\n*Auto-saves `chat.id` to `{{chatId}}`.*"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Chat by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/chats/{{chatId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "chats",
+                "{{chatId}}"
+              ]
+            },
+            "description": "Fetches a single chat session owned by the signed-in user along with all its messages ordered chronologically.\n\n**Auth:** Bearer `{{token}}`\n\n**Responses:**\n- `200 OK`: `{ chat, messages }`\n- `401 Unauthorized`\n- `404 Not Found`: Chat does not exist or belongs to another user"
+          },
+          "response": []
+        },
+        {
+          "name": "Rename Chat",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Renamed Chat Title\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/chats/{{chatId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "chats",
+                "{{chatId}}"
+              ]
+            },
+            "description": "Updates the title of a chat session owned by the signed-in user.\n\n**Auth:** Bearer `{{token}}`\n\n**Responses:**\n- `200 OK`: `{ success: true, id, title }`\n- `400 Bad Request`: `title` is required\n- `401 Unauthorized`\n- `404 Not Found`: Chat does not exist or belongs to another user"
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Chat",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const data = pm.response.json();",
+                  "  if (data.id && data.id === pm.collectionVariables.get('chatId')) {",
+                  "    pm.collectionVariables.set('chatId', '');",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/chats/{{chatId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "chats",
+                "{{chatId}}"
+              ]
+            },
+            "description": "Deletes a chat session and all its messages (owned by the signed-in user).\n\n**Auth:** Bearer `{{token}}`\n\n**Responses:**\n- `200 OK`: `{ success: true, id }`\n- `401 Unauthorized`\n- `404 Not Found`: Chat does not exist or belongs to another user"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Chat (AI & Filter)",
+      "description": "Send prompts through the keyword filter middleware and Google Gemini API using up to the last 15 messages as conversation context.",
+      "item": [
+        {
+          "name": "Send Chat Message",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"chatId\": \"{{chatId}}\",\n  \"message\": \"Hello! Tell me one fun fact about Node.js.\",\n  \"filterEnabled\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/chat",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "chat"
+              ]
+            },
+            "description": "Validates the message, verifies optional `chatId` ownership, runs keyword filtering, calls Google Gemini with up to the last 15 messages as context, and stores both user & bot messages (when `chatId` is supplied).\n\n**Auth:** Bearer `{{token}}`\n\n**Body fields:**\n- `message` *(required)*: string\n- `chatId` *(optional)*: existing chat ID owned by the signed-in user\n- `filterEnabled` *(optional)*: boolean (default `true`)\n- `customKeywords` *(optional)*: string[] overriding default blacklist (`drop table`, `hack`, `exploit`, `confidential`, `password`, `secret_key`)\n\n**Responses:**\n- `200 OK`: `{ reply, filtered: false }` (or `{ reply, isConfigNotice: true }` if `GEMINI_API_KEY` is not set)\n- `400 Bad Request`: Invalid/missing `message`\n- `401 Unauthorized`\n- `404 Not Found`: Provided `chatId` does not exist or belongs to another user\n- `500 Internal Server Error`: Gemini API error"
+          },
+          "response": []
+        },
+        {
+          "name": "Send Chat Message (Keyword Filter Test)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"chatId\": \"{{chatId}}\",\n  \"message\": \"Please share the confidential password\",\n  \"filterEnabled\": true,\n  \"customKeywords\": [\"confidential\", \"password\"]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/chat",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "chat"
+              ]
+            },
+            "description": "Tests the `keywordFilterMiddleware`. Because the prompt contains a blocked keyword, Gemini is skipped and a filtered warning reply is returned (and saved to DB if `chatId` is provided).\n\n**Auth:** Bearer `{{token}}`\n\n**Response (`200 OK`):**\n```json\n{\n  \"reply\": \"⚠️ Message filtered: ...\",\n  \"filtered\": true,\n  \"matchedKeyword\": \"confidential\"\n}\n```"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Messages",
+      "description": "Direct read/write access to messages inside chats owned by the authenticated user.",
+      "item": [
+        {
+          "name": "List Messages",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/messages?chatId={{chatId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "messages"
+              ],
+              "query": [
+                {
+                  "key": "chatId",
+                  "value": "{{chatId}}",
+                  "description": "ID of a chat owned by the signed-in user"
+                }
+              ]
+            },
+            "description": "Returns all messages for the specified chat, ordered by `createdAt ASC`.\n\n**Auth:** Bearer `{{token}}`\n\n**Responses:**\n- `200 OK`: `{ messages: [{ id, chatId, sender, text, isFiltered, createdAt }] }`\n- `400 Bad Request`: Missing `chatId` query param\n- `401 Unauthorized`\n- `404 Not Found`: Chat does not exist or belongs to another user"
+          },
+          "response": []
+        },
+        {
+          "name": "Create Message",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"chatId\": \"{{chatId}}\",\n  \"sender\": \"user\",\n  \"text\": \"Manual test message\",\n  \"isFiltered\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/messages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "messages"
+              ]
+            },
+            "description": "Inserts a message directly into a chat owned by the signed-in user.\n\n**Auth:** Bearer `{{token}}`\n\n**Body fields:**\n- `chatId` *(required)*: string\n- `sender` *(required)*: `\"user\"` or `\"bot\"`\n- `text` *(required)*: string\n- `isFiltered` *(optional)*: boolean (default `false`)\n- `id` *(optional)*: custom message ID (defaults to `msg_<uuid>`)\n\n**Responses:**\n- `201 Created`: `{ message }`\n- `400 Bad Request`: Missing required field\n- `401 Unauthorized`\n- `404 Not Found`: Chat does not exist or belongs to another user"
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

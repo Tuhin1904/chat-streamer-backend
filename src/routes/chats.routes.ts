@@ -6,8 +6,11 @@ import {
   removeChat,
   renameChat,
 } from "../controllers/chats.controller";
+import { requireAuth } from "../middlewares/auth";
 
 export const chatsRouter = Router();
+
+chatsRouter.use(requireAuth);
 
 chatsRouter.get("/", listChats);
 chatsRouter.post("/", createNewChat);
